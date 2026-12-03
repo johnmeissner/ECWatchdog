@@ -1,0 +1,25 @@
+name: build
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - run: dotnet publish -c Release -o out
+      - run: Compress-Archive -Path out\* -DestinationPath ECWatchdog-win-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ECWatchdog-win-x64
+          path: ECWatchdog-win-x64.zip
+      - if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ECWatchdog-win-x64.zip
