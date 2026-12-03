@@ -42,6 +42,11 @@ Restart the watchdog service after you change the config.
 - `%ProgramData%\ECWatchdog\watchdog.log` (rolls over at 5 MB)
 - Windows Application event log, source `ECWatchdog` (warnings and restarts)
 
+## Releases
+Every push to `main` triggers GitHub Actions. It builds `ECWatchdog.exe` and publishes it as a release
+tagged `v<Version>.<build number>`, where `Version` comes from `ECWatchdog.csproj`. Each release includes the .exe
+and `ECWatchdog-win-x64.zip`, which also contains the config and install scripts.
+
 ## Build from source
 ```
 dotnet publish -c Release

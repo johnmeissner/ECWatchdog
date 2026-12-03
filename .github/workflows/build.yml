@@ -1,32 +1,79 @@
-name: build
+name: build-and-release
+
+# Every push to main builds ECWatchdog.exe and publishes it as a GitHub release.
+# Release tag = v<Version from ECWatchdog.csproj>.<run number>, e.g. v1.0.0.7
 on:
-  release:
-    types: [published]
   push:
-    tags: ['v*']
+    branches: [main]
+    paths-ignore: ['**.md']
   workflow_dispatch:
+
 permissions:
   contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
-      - run: dotnet publish -c Release -o out
-      - run: Compress-Archive -Path out\* -DestinationPath ECWatchdog-win-x64.zip
+
+      - name: Work out version
+        id: ver
+        shell: pwsh
+        run: |
+          [xml]$proj = Get-Content ECWatchdog.csproj
+          $base = ($proj.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
+          $ver  = "$base.${{ github.run_number }}"
+          "version=$ver" >> $env:GITHUB_OUTPUT
+          "tag=v$ver"    >> $env:GITHUB_OUTPUT
+
+      - name: Publish
+        run: dotnet publish -c Release -o out -p:Version=${{ steps.ver.outputs.version }}
+
+      - name: Package
+        shell: pwsh
+        run: Compress-Archive -Path out\* -DestinationPath ECWatchdog-win-x64.zip
+
+      - name: Changelog
+        shell: pwsh
+        run: |
+          $prev = git describe --tags --abbrev=0 HEAD 2>$null
+          $range = if ($prev) { "$prev..HEAD" } else { "HEAD" }
+          $log = git log $range --pretty=format:"- %s (%h)" --no-merges
+          @"
+          Windows service that restarts ManageEngine Endpoint Central when its web console shows a SQL Server connection error.
+
+          **Install:** download ``ECWatchdog-win-x64.zip``, extract it on the Endpoint Central server, review ``appsettings.json``, then run ``install.ps1`` as Administrator. To upgrade, run ``install.ps1`` again; it keeps your existing ``appsettings.json``.
+
+          ## Changes
+          $($log -join "`n")
+          "@ | Set-Content release-notes.md
+
       - uses: actions/upload-artifact@v4
         with:
-          name: ECWatchdog-win-x64
+          name: ECWatchdog-${{ steps.ver.outputs.version }}
           path: |
             out/ECWatchdog.exe
             ECWatchdog-win-x64.zip
-      - if: startsWith(github.ref, 'refs/tags/')
+
+      - name: Create release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
+          tag_name: ${{ steps.ver.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: ECWatchdog ${{ steps.ver.outputs.tag }}
+          body_path: release-notes.md
+          make_latest: true
           files: |
             out/ECWatchdog.exe
             ECWatchdog-win-x64.zip
