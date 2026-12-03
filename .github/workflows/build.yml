@@ -1,5 +1,7 @@
 name: build
 on:
+  release:
+    types: [published]
   push:
     tags: ['v*']
   workflow_dispatch:
@@ -18,8 +20,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ECWatchdog-win-x64
-          path: ECWatchdog-win-x64.zip
+          path: |
+            out/ECWatchdog.exe
+            ECWatchdog-win-x64.zip
       - if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: ECWatchdog-win-x64.zip
+          tag_name: ${{ github.ref_name }}
+          files: |
+            out/ECWatchdog.exe
+            ECWatchdog-win-x64.zip
